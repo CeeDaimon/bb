@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bb-agent"
-version = "2.1.0"
+version = "2.1.0.post1"
 description = "Fast, aesthetic agentic terminal companion with living Braille art, multi-key balancing, and smart model tiering"
 readme = "README.md"
 license = { text = "MIT" }

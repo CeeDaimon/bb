@@ -26,8 +26,6 @@ HISTORY_FILE = APP_DIR / "history.txt"
 SESSIONS_DIR = APP_DIR / "sessions"
 LAST_SESSION = SESSIONS_DIR / "last.json"
 SKILLS_DIR = APP_DIR / "skills"
-
-if str(APP_DIR) not in sys.path:
     
 
 from . import overhaul as _oh  # noqa: E402

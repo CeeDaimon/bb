@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+dist/
+build/
+*.egg-info/
+.venv/
+venv/
+key
+.env*
+sessions/
+cooldowns.json
+memory/
+hw-cache.json
+*.json
+!pyproject.toml
+!package.json

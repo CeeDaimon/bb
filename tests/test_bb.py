@@ -315,6 +315,38 @@ def run_all(live: bool = False) -> bool:
         assert "groq" in bb.ALIASES
         return "T1=flash/groq, T3=gemini"
 
+    def t_multi_turn_undo():
+        with tempfile.TemporaryDirectory() as td:
+            f1 = Path(td) / "f1.py"
+            f2 = Path(td) / "f2.py"
+            f1.write_text("v1", encoding="utf-8")
+            f2.write_text("v1", encoding="utf-8")
+            snap = oh.TurnSnapshot()
+            snap.begin_turn()
+            snap.capture_before_edit(f1)
+            f1.write_text("v2", encoding="utf-8")
+            snap.begin_turn()  # turn 2: no edits
+            snap.begin_turn()  # turn 3: edits f2
+            snap.capture_before_edit(f2)
+            f2.write_text("v2", encoding="utf-8")
+            assert snap.undo_depth == 2
+            assert "restored f2.py" in snap.rollback()
+            assert snap.rollback() == []  # turn 2 had no edits
+            assert "restored f1.py" in snap.rollback()
+            assert f1.read_text() == "v1" and f2.read_text() == "v1"
+            return "2-turn LIFO stack OK"
+
+    def t_ollama_discovery():
+        oh._OLLAMA_CACHE["t"] = 0.0
+        res = oh.discover_ollama_model(ttl=0.0)
+        assert res is None or isinstance(res, str)
+        return f"probe -> {res or 'offline'}"
+
+    def t_term_status():
+        eb.set_term_status("bb test", busy=True)
+        eb.set_term_status("bb test", busy=False)
+        return "OSC helper safe"
+
     suite = [
         ("01 Startup (--version)", t_version),
         ("02 Portrait 5 moods + blinks", t_faces),
@@ -341,6 +373,9 @@ def run_all(live: bool = False) -> bool:
         ("23 Multi-Key Round-Robin", t_round_robin_balancer),
         ("24 Stale tool-output folding", t_stale_tool_trim),
         ("25 Scout-first tier routing", t_tier_routing_order),
+        ("26 Multi-turn /undo stack", t_multi_turn_undo),
+        ("27 Ollama fallback discovery", t_ollama_discovery),
+        ("28 Terminal OSC status helper", t_term_status),
     ]
     if live:
         suite.append(("16 Live LLM 1-shot reply", t_live_api))

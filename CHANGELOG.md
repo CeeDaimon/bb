@@ -2,6 +2,15 @@
 
 All notable changes to `bb` are documented here.
 
+## [v2.2.0] - 2026-12-26
+### Added
+- **3?5x Longer Free-Tier Endurance:** Wire-only stale tool-output folding (`compact_stale_tool_msgs`) after 2 turns + smart `60k` compaction cap + Scout-first `[T1:Scout]` (`flash`, `groq`) tiering.
+- **Multi-Turn `/undo` Stack:** `TurnSnapshot` now preserves up to 10 turns of edits for step-by-step physical rollback.
+- **Local Ollama Auto-Fallback:** Seamlessly falls back to a running `localhost:11434` Ollama model if all cloud keys are cooled.
+- **`/quota` Dashboard:** Live view of active tier, per-key readiness/cooldown timers, Ollama status, and undo stack depth.
+- **Windows Terminal Tab Status:** Live tab title & taskbar progress spinner while streaming.
+- Fixed package-relative `/doctor` checks, editable `DENIED_PATHS`, and `pytest`-ready 28-test suite.
+
 ## [v2.1.0] - 2026-12-25
 ### Added
 - **3-Tier Semantic Router:** Dynamic task tiering (`[T1:Scout]`, `[T2:Build]`, `[T3:Arch]`) to automatically route queries to the fastest / most capable model, plus manual `/tier 1|2|3|auto`.

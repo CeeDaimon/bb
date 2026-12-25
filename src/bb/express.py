@@ -642,6 +642,24 @@ def _enable_win_vt():
         pass
 
 
+def set_term_status(title: str, busy: bool | None = None):
+    """Update terminal tab title and Windows Terminal taskbar progress safely."""
+    if not sys.stdout.isatty():
+        return
+    _enable_win_vt()
+    osc = f"\x1b]0;{title}\x07"
+    if busy is True:
+        osc += "\x1b]9;4;3;0\x07"
+    elif busy is False:
+        osc += "\x1b]9;4;0;0\x07"
+    with TERM_LOCK:
+        try:
+            sys.stdout.write(osc)
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+
 def draw_banner_scene(anim: BannerAnim | None, banner_file: Path, state: dict | None = None):
     if anim:
         anim.stop()

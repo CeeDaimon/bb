@@ -38,6 +38,7 @@ from .express import (  # noqa: E402
     detect_prompt_mood,
     draw_banner_scene,
     set_mood,
+    set_term_status,
 )
 
 # Tokyo Night text palette (no background override -> keeps Windows Terminal default)
@@ -1420,6 +1421,12 @@ def main():
                         continue
                 tried.add(alias)
                 return (alias, np, nurl, nkey, nid)
+        ol_model = _oh.discover_ollama_model()
+        if ol_model:
+            ol_spec = f"ollama:{ol_model}"
+            if ol_spec not in tried and ol_model != current_model:
+                tried.add(ol_spec)
+                return (ol_spec, "ollama", "http://localhost:11434/v1", "ollama", ol_model)
         return None
 
     def run_turn(user_text: str) -> bool:
@@ -1455,13 +1462,15 @@ def main():
             if _sum:
                 messages[:] = [messages[0], {"role": "system", "content": f"Auto-compacted summary:\n{_sum}"}] + messages[-6:]
                 con.print(f"[{TN_YELLOW}]auto-compacted context ({len(messages) - 1} msgs kept)[/]")
-        SNAPSHOT.commit()
+        SNAPSHOT.begin_turn()
         state["turn_confirm"] = None
         messages.append({"role": "user", "content": user_text})
         _user_mood = detect_prompt_mood(user_text)
         _turn_had_err = False
         _turn_had_win = False
         set_mood(state, _user_mood if _user_mood == "pout" else "thinking", 60.0)
+        _t_lbl = TIER_LABELS.get(state.get("active_tier", 2), "T2")
+        set_term_status(f"bb ? [{_t_lbl}] ? thinking...", busy=True)
         tried_fallbacks: set[str] = set()
         tried_key_slots: set[tuple[str, str, int]] = set()
         debug_mode = os.environ.get("BB_DEBUG") == "1"
@@ -1605,6 +1614,7 @@ def main():
                         spinner.stop()
                     con.print(f"[{TN_MUTED}]cancelled.[/]")
                     set_mood(state, "idle", 0.0)
+                    set_term_status(f"bb ? [{_t_lbl}] ? ready", busy=False)
                     return False
                 except Exception as ex:
                     if live:
@@ -1686,6 +1696,7 @@ def main():
                         spinner.stop()
                     messages[:] = sanitize_messages(messages)
                     set_mood(state, "pout", 8.0)
+                    set_term_status(f"bb ? [{_t_lbl}] ? ready", busy=False)
                     con.print(f"[err]error ({provider}/{model_id}):[/] {esc(msg[:350])}")
                     return False
 
@@ -1781,6 +1792,7 @@ def main():
             set_mood(state, "happy", 7.0)
         else:
             set_mood(state, "idle", 0.0)
+        set_term_status(f"bb ? [{_t_lbl}] ? ready", busy=False)
         if interactive:
             print()
         return True
@@ -1802,7 +1814,7 @@ def main():
         def __init__(self, sk: dict[str, str]):
             self.cmds = sorted(
                 {
-                    "help", "model", "mode", "tier", "plan", "init", "memory", "explain", "test", "fix", "diff", "review", "commit", "tasks", "hooks", "context", "doctor", "bug", "status", "keys", "key", "clear",
+                    "help", "model", "mode", "tier", "plan", "init", "memory", "explain", "test", "fix", "diff", "review", "commit", "tasks", "hooks", "context", "doctor", "bug", "status", "quota", "keys", "key", "clear",
                     "compact", "resume", "rewind", "undo", "banner", "lake",
                     "face", "shortcuts", "exit", "quit",
                 }
@@ -2308,6 +2320,7 @@ def main():
                         f"[{TN_BLUE}]/rewind / /undo[/] undo last turn\n"
                         f"[{TN_BLUE}]/compact[/]        AI-summarize older turns\n"
                         f"[{TN_BLUE}]/clear[/]          reset chat + token counters\n"
+                        f"[{TN_BLUE}]/quota[/]          show tier, key cooldowns, Ollama & undo stack\n"
                         f"[{TN_BLUE}]/keys / /key[/]    show pools / rotate active key\n"
                         f"[{TN_BLUE}]/shortcuts[/]      official Claude Code shortcut table (?)\n"
                         f"[{TN_BLUE}]/banner[/]         re-pin live portrait + frozen lake\n"
@@ -2390,6 +2403,27 @@ def main():
                         f"[{TN_BLUE}]keys[/]     " + ", ".join(f"{k}({len(v)})" for k, v in load_key_pools().items()) + "\n"
                         f"[{TN_BLUE}]tokens[/]   \u2191 {fmt_tok(state['in_tok'])} ({pct}% of {fmt_tok(limit)})  \u2193 {fmt_tok(state['out_tok'])}  \u00b7  {state['tps']} t/s"
                     )
+                    continue
+
+                if cmd == "quota":
+                    pools = load_key_pools()
+                    now_m = time.monotonic()
+                    t_lbl = TIER_LABELS.get(state.get("active_tier", 2), "T2")
+                    con.print(f"[{TN_BLUE}]active[/]   [{t_lbl}] ({state.get('tier_mode', 'auto')}) -> {esc(provider)} ? {esc(model_id)}")
+                    for base, bucket in pools.items():
+                        prov_n = next((k for k, v in PROVIDER_KEY_ENV.items() if v == base), base)
+                        ready_n = sum(1 for k in bucket if not _is_cooled(("key", prov_n, k)))
+                        cooled_items = []
+                        for ck, exp in COOLDOWN_UNTIL.items():
+                            if exp > now_m and len(ck) >= 2 and ck[1] == prov_n:
+                                rem = int(exp - now_m)
+                                tag = ck[2] if ck[0] == "model" else "key"
+                                cooled_items.append(f"{tag}:{rem}s")
+                        c_note = f"  [{TN_YELLOW}]cooling: " + ", ".join(cooled_items[:4]) + "[/]" if cooled_items else ""
+                        con.print(f"  [{TN_GREEN}]{base:<20}[/] {ready_n}/{len(bucket)} ready{c_note}")
+                    ol = _oh.discover_ollama_model(ttl=5.0)
+                    con.print(f"[{TN_BLUE}]ollama[/]   {ol if ol else 'not running'}   [{TN_BLUE}]undo stack[/] {SNAPSHOT.undo_depth} turn(s)")
+                    note_scroll(state, len(pools) + 4, anim)
                     continue
 
                 if cmd == "keys":
@@ -2539,6 +2573,7 @@ def main():
 
             run_turn(text)
     finally:
+        set_term_status("bb", busy=False)
         anim.stop()
 
 

@@ -542,21 +542,37 @@ def multi_edit(edits: list[dict], deny_fn, ask_edit: bool, ask_fn, con, esc, col
 
 
 class TurnSnapshot:
-    """In-memory file snapshotting to provide instant physical file rollbacks on /undo."""
-    def __init__(self):
-        self._backup: dict[Path, str | None] = {}
+    """Multi-turn in-memory file snapshot stack for instant physical rollbacks on /undo."""
+    def __init__(self, max_turns: int = 10):
+        self._max_turns = max_turns
+        self._stack: list[dict[Path, str | None]] = []
+
+    @property
+    def undo_depth(self) -> int:
+        return sum(1 for turn in self._stack if turn)
+
+    def begin_turn(self):
+        self._stack.append({})
+        if len(self._stack) > self._max_turns:
+            self._stack.pop(0)
 
     def capture_before_edit(self, path: Path):
         try:
+            if not self._stack:
+                self._stack.append({})
+            cur = self._stack[-1]
             p = path.resolve()
-            if p not in self._backup:
-                self._backup[p] = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
+            if p not in cur:
+                cur[p] = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
         except Exception:
             pass
 
     def rollback(self) -> list[str]:
+        if not self._stack:
+            return []
+        turn = self._stack.pop()
         restored = []
-        for p, content in list(self._backup.items()):
+        for p, content in turn.items():
             try:
                 if content is None:
                     if p.exists():
@@ -567,11 +583,10 @@ class TurnSnapshot:
                     restored.append(f"restored {p.name}")
             except Exception:
                 pass
-        self._backup.clear()
         return restored
 
     def commit(self):
-        self._backup.clear()
+        self._stack.clear()
 
 
 def classify_task_tier(prompt: str, is_plan_mode: bool = False, touches_files: int = 0) -> int:
@@ -602,3 +617,26 @@ def compact_stale_tool_msgs(msgs: list[dict], keep_recent_user_turns: int = 2, m
                 nm["content"] = f"{head}\n... [trimmed old tool output: {len(content)} chars; re-read if needed]"
         out.append(nm)
     return out
+
+
+_OLLAMA_CACHE = {"t": 0.0, "model": None}
+
+
+def discover_ollama_model(ttl: float = 60.0) -> str | None:
+    """Probe localhost Ollama quickly; return preferred local model or None."""
+    now = time.monotonic()
+    if now - float(_OLLAMA_CACHE["t"]) < ttl:
+        return _OLLAMA_CACHE["model"]
+    model_name = None
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=0.3) as r:
+            data = json.loads(r.read(65536).decode("utf-8", errors="replace"))
+        names = [str(m.get("name", "")).strip() for m in (data.get("models") or []) if m.get("name")]
+        if names:
+            pref = ("qwen2.5-coder", "qwen3", "deepseek-coder", "codellama", "llama3", "mistral", "gemma")
+            model_name = next((n for p in pref for n in names if p in n.lower()), names[0])
+    except Exception:
+        model_name = None
+    _OLLAMA_CACHE["t"] = now
+    _OLLAMA_CACHE["model"] = model_name
+    return model_name

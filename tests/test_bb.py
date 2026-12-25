@@ -47,7 +47,7 @@ def run_all(live: bool = False) -> bool:
         t0 = time.perf_counter()
         p = subprocess.run([sys.executable, "-m", "bb", "--version"], capture_output=True, text=True, env=_sub_env(), timeout=10)
         ms = round((time.perf_counter() - t0) * 1000, 1)
-        assert p.returncode == 0 and "bb 2.1.0" in p.stdout, p.stdout + p.stderr
+        assert p.returncode == 0 and "bb 2.2.0" in p.stdout, p.stdout + p.stderr
         return f"{ms} ms ({p.stdout.strip()})"
 
     def t_faces():

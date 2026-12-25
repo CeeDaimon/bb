@@ -2,7 +2,7 @@ import sys
 
 # Ultra-fast CLI version path before ANY heavy imports
 if len(sys.argv) == 2 and sys.argv[1] in ("--version", "-v"):
-    print("bb 2.1.0")
+    print("bb 2.2.0")
     raise SystemExit(0)
 
 import os

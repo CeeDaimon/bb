@@ -54,6 +54,7 @@ ALIASES = {
     "gemini": "gemini:gemini-helium",
     "hydrogen": "gemini:gemini-4-hydrogen",
     "flash": "gemini:gemini-3.8-flash",
+    "groq": "groq:llama-3.3-70b-versatile",
     "free": "openrouter/free",
     "glm": "z-ai/glm-5.3:free",
     "nemo": "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -63,12 +64,12 @@ ALIASES = {
 }
 
 DEFAULT_MODEL = "openrouter/free"
-FALLBACK_MODELS = ["gemini", "hydrogen", "glm", "gemma", "free", "flash"]
+FALLBACK_MODELS = ["hydrogen", "flash", "gemini", "glm", "gemma", "free", "groq"]
 
 MODEL_TIERS = {
-    1: ["hydrogen", "gemini", "free", "flash"],
-    2: ["hydrogen", "gemini", "glm", "free"],
-    3: ["gemini", "hydrogen", "deepseek", "glm"],
+    1: ["flash", "groq", "hydrogen", "free", "gemini"],
+    2: ["hydrogen", "gemini", "glm", "free", "flash"],
+    3: ["gemini", "hydrogen", "deepseek", "glm", "free"],
 }
 TIER_LABELS = {1: "T1:Scout", 2: "T2:Build", 3: "T3:Arch"}
 SNAPSHOT = _oh.TurnSnapshot()
@@ -1437,8 +1438,9 @@ def main():
         if state.get("tier_mode") == "auto" and not state.get("manual_model"):
             t_num = _oh.classify_task_tier(user_text, is_plan_mode=(state.get("mode") == "plan"))
             state["active_tier"] = t_num
+            _tier_keys = load_keys()
             for cand in MODEL_TIERS.get(t_num, []):
-                _tp, _tu, _, _tmid = resolve_provider(cand, load_keys())
+                _tp, _tu, _, _tmid = resolve_provider(cand, _tier_keys)
                 _tk = pick_best_key(_tp, _tmid)
                 if (_tp == "ollama" or _tk) and not (_is_cooled(("model", _tp, _tmid, "")) or _is_cooled(("model", _tp, _tmid, _tk)) or _is_cooled(("key", _tp, _tk))):
                     provider, base_url, api_key, model_id = _tp, _tu, _tk, _tmid
@@ -1447,10 +1449,11 @@ def main():
         else:
             maybe_recover_primary()
         _lim = get_context_limit(model_id)
-        if state["in_tok"] > 0 and (state["in_tok"] / _lim) >= 0.85 and len(messages) > 7:
-            _sum = summarize_messages(get_client(), model_id, messages[1:-4])
+        _compact_at = min(int(_lim * 0.85), int(os.environ.get("BB_COMPACT_TOKENS", "60000")))
+        if state["in_tok"] > 0 and state["in_tok"] >= _compact_at and len(messages) > 9:
+            _sum = summarize_messages(get_client(), model_id, messages[1:-6])
             if _sum:
-                messages[:] = [messages[0], {"role": "system", "content": f"Auto-compacted summary:\n{_sum}"}] + messages[-4:]
+                messages[:] = [messages[0], {"role": "system", "content": f"Auto-compacted summary:\n{_sum}"}] + messages[-6:]
                 con.print(f"[{TN_YELLOW}]auto-compacted context ({len(messages) - 1} msgs kept)[/]")
         SNAPSHOT.commit()
         state["turn_confirm"] = None
@@ -1469,7 +1472,7 @@ def main():
             while True:
                 messages[:] = sanitize_messages(messages)
                 send_msgs = []
-                for m in messages:
+                for m in _oh.compact_stale_tool_msgs(messages):
                     nm = dict(m)
                     if nm.get("tool_calls"):
                         if not nm.get("content"):

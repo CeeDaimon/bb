@@ -584,3 +584,21 @@ def classify_task_tier(prompt: str, is_plan_mode: bool = False, touches_files: i
     if any(k in p for k in ("fix", "edit", "implement", "write test", "multi_edit", "debug", "create file", "modify", "patch")):
         return 2
     return 1
+
+
+def compact_stale_tool_msgs(msgs: list[dict], keep_recent_user_turns: int = 2, max_chars: int = 400) -> list[dict]:
+    """Return wire-ready message copies with old (>N turns) large tool outputs trimmed."""
+    user_indices = [i for i, m in enumerate(msgs) if m.get("role") == "user"]
+    if len(user_indices) <= keep_recent_user_turns:
+        return [dict(m) for m in msgs]
+    cutoff = user_indices[-keep_recent_user_turns]
+    out: list[dict] = []
+    for i, m in enumerate(msgs):
+        nm = dict(m)
+        if i < cutoff and nm.get("role") == "tool":
+            content = str(nm.get("content", ""))
+            if len(content) > max_chars:
+                head = content[:200].rstrip()
+                nm["content"] = f"{head}\n... [trimmed old tool output: {len(content)} chars; re-read if needed]"
+        out.append(nm)
+    return out

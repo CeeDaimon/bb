@@ -292,6 +292,29 @@ def run_all(live: bool = False) -> bool:
             finally:
                 bb.KEY_FILE = orig_kf
 
+    def t_stale_tool_trim():
+        big = "X" * 2000
+        msgs = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "turn 1"},
+            {"role": "tool", "tool_call_id": "t1", "name": "read_file", "content": big},
+            {"role": "user", "content": "turn 2"},
+            {"role": "tool", "tool_call_id": "t2", "name": "read_file", "content": big},
+            {"role": "user", "content": "turn 3"},
+            {"role": "tool", "tool_call_id": "t3", "name": "read_file", "content": big},
+        ]
+        wire = oh.compact_stale_tool_msgs(msgs, keep_recent_user_turns=2, max_chars=400)
+        assert len(wire[2]["content"]) < 400 and "trimmed old tool output" in wire[2]["content"]
+        assert wire[4]["content"] == big and wire[6]["content"] == big
+        assert msgs[2]["content"] == big
+        return "old trimmed, recent intact"
+
+    def t_tier_routing_order():
+        assert bb.MODEL_TIERS[1][0] == "flash"
+        assert bb.MODEL_TIERS[3][0] == "gemini"
+        assert "groq" in bb.ALIASES
+        return "T1=flash/groq, T3=gemini"
+
     suite = [
         ("01 Startup (--version)", t_version),
         ("02 Portrait 5 moods + blinks", t_faces),
@@ -316,6 +339,8 @@ def run_all(live: bool = False) -> bool:
         ("21 Semantic Task-Tiering", t_tier_classifier),
         ("22 File Snapshot Rollback", t_snapshot_rollback),
         ("23 Multi-Key Round-Robin", t_round_robin_balancer),
+        ("24 Stale tool-output folding", t_stale_tool_trim),
+        ("25 Scout-first tier routing", t_tier_routing_order),
     ]
     if live:
         suite.append(("16 Live LLM 1-shot reply", t_live_api))

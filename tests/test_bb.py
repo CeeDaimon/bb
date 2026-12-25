@@ -9,13 +9,26 @@ from pathlib import Path
 from rich.console import Console
 from rich.table import Table
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+SRC_DIR = ROOT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+import bb as bb_pkg  # noqa: E402
+from bb import express as eb  # noqa: E402
+from bb import main as bb  # noqa: E402
+from bb import overhaul as oh  # noqa: E402
+
 HOME = Path.home()
 BB_DIR = HOME / ".bb"
-sys.path.insert(0, str(BB_DIR))
+PKG_DIR = Path(bb_pkg.__file__).parent
 
-import bb  # noqa: E402
-import bb_overhaul as oh  # noqa: E402
-import express_bb as eb  # noqa: E402
+
+def _sub_env() -> dict[str, str]:
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{SRC_DIR}{os.pathsep}{existing}" if existing else str(SRC_DIR)
+    return env
 
 console = Console()
 
@@ -32,13 +45,13 @@ def run_all(live: bool = False) -> bool:
 
     def t_version():
         t0 = time.perf_counter()
-        p = subprocess.run([sys.executable, str(BB_DIR / "bb.py"), "--version"], capture_output=True, text=True, timeout=10)
+        p = subprocess.run([sys.executable, "-m", "bb", "--version"], capture_output=True, text=True, env=_sub_env(), timeout=10)
         ms = round((time.perf_counter() - t0) * 1000, 1)
         assert p.returncode == 0 and "bb 2.1.0" in p.stdout, p.stdout + p.stderr
         return f"{ms} ms ({p.stdout.strip()})"
 
     def t_faces():
-        bf = BB_DIR / "banner.txt"
+        bf = PKG_DIR / "banner.txt"
         for m in eb.MOODS:
             for tm in (0.1, 3.55, 4.3, 16.2):
                 rows = eb.render_face_rows(bf, m, tm)
@@ -167,7 +180,7 @@ def run_all(live: bool = False) -> bool:
             return "BB.md + doctor"
 
     def t_live_api():
-        p = subprocess.run([sys.executable, str(BB_DIR / "bb.py"), "Reply with only the word OK."], capture_output=True, text=True, timeout=35)
+        p = subprocess.run([sys.executable, "-m", "bb", "Reply with only the word OK."], capture_output=True, text=True, env=_sub_env(), timeout=35)
         assert p.returncode == 0 and "OK" in p.stdout, p.stdout + p.stderr
         return "live reply OK"
 
@@ -321,6 +334,10 @@ def run_all(live: bool = False) -> bool:
     console.print(tb)
     console.print(f"\n[bold]Passed {passed}/{len(results)}[/]")
     return passed == len(results)
+
+
+def test_suite():
+    assert run_all(live=False)
 
 
 if __name__ == "__main__":

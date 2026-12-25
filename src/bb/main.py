@@ -28,6 +28,7 @@ LAST_SESSION = SESSIONS_DIR / "last.json"
 SKILLS_DIR = APP_DIR / "skills"
     
 
+from . import __version__  # noqa: E402
 from . import overhaul as _oh  # noqa: E402
 from .express import (  # noqa: E402
     TERM_LOCK,
@@ -227,6 +228,11 @@ DENIED_PATHS = [
     HOME / ".pypirc",
     APP_DIR / "bb.py",
     APP_DIR / "express_bb.py",
+    *(
+        [Path(__file__).parent]
+        if "site-packages" in os.path.normcase(str(Path(__file__).parent))
+        else []
+    ),
     APP_DIR / "skills",
     HOME / "Documents" / "WindowsPowerShell",
     HOME / "Documents" / "PowerShell",
@@ -1006,13 +1012,13 @@ def exec_tool(
             tool_sub("blocked: protected path", TN_RED)
             return "Blocked: protected path."
         p = Path(os.path.expanduser(p_raw))
-        SNAPSHOT.capture_before_edit(p)
         content = str(args.get("content", ""))
         tool_header("Write", f"{p} ({len(content.splitlines())} lines)", TN_PURPLE)
         if ask_edit and not ask_allow(anim, default_yes=(not admin), state=state):
             tool_sub("declined", TN_YELLOW)
             return "User declined file write."
         try:
+            SNAPSHOT.capture_before_edit(p)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(content, encoding="utf-8")
             if state is not None:
@@ -1032,7 +1038,6 @@ def exec_tool(
             tool_sub("blocked: protected path", TN_RED)
             return "Blocked: protected path."
         p = Path(os.path.expanduser(p_raw))
-        SNAPSHOT.capture_before_edit(p)
         tool_header("Edit", str(p), TN_PURPLE)
         if not p.is_file():
             tool_sub("file not found", TN_RED)
@@ -1084,6 +1089,7 @@ def exec_tool(
         if ask_edit and not ask_allow(anim, default_yes=(not admin), state=state):
             tool_sub("declined", TN_YELLOW)
             return "User declined edit."
+        SNAPSHOT.capture_before_edit(p)
         p.write_text(text.replace(old_t, new_t, 1), encoding="utf-8")
         tool_sub("applied", TN_GREEN)
         return f"Edited {p}"
@@ -1446,6 +1452,7 @@ def main():
             if _sum:
                 messages[:] = [messages[0], {"role": "system", "content": f"Auto-compacted summary:\n{_sum}"}] + messages[-4:]
                 con.print(f"[{TN_YELLOW}]auto-compacted context ({len(messages) - 1} msgs kept)[/]")
+        SNAPSHOT.commit()
         state["turn_confirm"] = None
         messages.append({"role": "user", "content": user_text})
         _user_mood = detect_prompt_mood(user_text)
@@ -2274,7 +2281,7 @@ def main():
                     diag = HOME / "Documents" / "bb-diagnostic.txt"
                     diag.parent.mkdir(parents=True, exist_ok=True)
                     diag.write_text(
-                        f"bb 2.0.0\nmodel={provider}/{model_id}\nmode={state['mode']}\nkeys={ {k: len(v) for k, v in load_key_pools().items()} }\ncwd={Path.cwd()}\n",
+                        f"bb {__version__}\nmodel={provider}/{model_id}\nmode={state['mode']}\nkeys={ {k: len(v) for k, v in load_key_pools().items()} }\ncwd={Path.cwd()}\n",
                         encoding="utf-8",
                     )
                     con.print(f"[{TN_GREEN}]saved sanitized diagnostic -> {diag}[/]")

@@ -319,10 +319,11 @@ def cmd_context(messages: list[dict], in_tok: int, limit: int, con, colors: dict
 
 
 def cmd_doctor(app_dir: Path, key_pools: dict, cooldowns: dict, con, colors: dict):
+    pkg_dir = Path(__file__).parent
     checks = [
         ("Python", f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}", True),
-        ("express_bb.py", "loaded", (app_dir / "express_bb.py").is_file()),
-        ("banner.txt", "ok", (app_dir / "banner.txt").is_file()),
+        ("express.py", "loaded", (pkg_dir / "express.py").is_file()),
+        ("banner.txt", "ok", (pkg_dir / "banner.txt").is_file()),
         ("Key pools", ", ".join(f"{k}({len(v)})" for k, v in key_pools.items()) or "none", bool(key_pools)),
         ("Hooks", f"{sum(len(v) for v in load_hooks(app_dir).values())} configured", True),
         ("git", shutil.which("git") or "missing", bool(shutil.which("git"))),

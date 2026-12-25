@@ -661,7 +661,7 @@ def draw_banner_scene(anim: BannerAnim | None, banner_file: Path, state: dict | 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "demo":
-        bf = Path.home() / ".bb" / "banner.txt"
+        bf = Path(__file__).parent / "banner.txt"
         st = {"mood": "idle", "mood_until": 0.0, "lake": "auto", "lake_lines": 0}
         an = BannerAnim(st, bf)
         draw_banner_scene(an, bf, st)
